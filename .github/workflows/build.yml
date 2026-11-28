@@ -1,21 +1,36 @@
-# Build Electrin binaries, started by hand (Actions > Build > Run workflow).
+# Build Electrin binaries.
 #
-# Each selected target is built in its own job with contrib/release_build.sh (the same
-# Docker-based builds as a local release build). A final job collects the files, writes
-# SHA256SUMS.txt and, when the signing secrets are set, signs it and writes the signed update
-# announcement version.json (served at https://electrin.net/version). With a release tag it
-# also creates a draft GitHub release; publishing the draft stays a manual step.
+# A pushed tag v<ELECTRIN_VERSION> (for example v1.0.0-beta.1) builds every target and ends
+# with a draft GitHub release that holds the signed files: the APK signed with the Android
+# release key, SHA256SUMS.txt with its OpenPGP signature SHA256SUMS.txt.asc, and the signed
+# update announcement version.json (served at https://electrin.net/version). Publishing the
+# draft stays a manual step. Running the workflow by hand on a tag does the same (a rebuild);
+# running it by hand on a branch is a test build that never touches the release keys.
 #
-# Repository secrets (all optional; without them the corresponding signature is skipped):
+# Each target is built in its own job with contrib/release_build.sh (the same Docker-based
+# builds as a local release build). The build jobs get no secrets: the APK is built unsigned
+# and signed afterwards in the "sign" job, the only job that sees the keys.
+#
+# The release keys live as secrets of the GitHub environment "release" (Settings >
+# Environments), which should allow only tags matching v* and may require an approval:
 #   GPG_PRIVATE_KEY           secret key that holds the release signing subkey, armored or base64
 #                             (the same secret as in the KDF Reloaded release workflow), e.g.
 #                             gpg --armor --export-secret-subkeys 'ABB2DF8B79E8A4E761394732B3FF4116580342CB!'
 #   GPG_PASSPHRASE            its passphrase, only if the exported subkey has one
-#   ANDROID_KEYSTORE_BASE64   base64 of the Android release keystore (alias "electrin")
-#   ANDROID_KEYSTORE_PASSWORD its password
+#   ANDROID_KEYSTORE_BASE64   base64 of the Android release keystore (key alias "electrin")
+#   ANDROID_KEYSTORE_PASSWORD password of the keystore and of the key
+# and, as a variable of the same environment:
+#   ANDROID_SIGNING_CERT_SHA256  SHA-256 digest of the release certificate (64 hex digits,
+#                             colons allowed); the job fails when the APK is signed by any
+#                             other certificate.
+# A release build fails when any of them is missing. A test build signs the APK with a
+# throwaway key (file name ending in -TESTKEY.apk) and leaves SHA256SUMS.txt unsigned.
 name: Build
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       sdist:
@@ -34,10 +49,6 @@ on:
         description: Android APK (arm64-v8a)
         type: boolean
         default: true
-      release_tag:
-        description: Create a draft GitHub release with this tag (empty for none)
-        type: string
-        default: ""
 
 permissions:
   contents: read
@@ -46,7 +57,47 @@ env:
   RELEASE_SIGNING_KEY: ABB2DF8B79E8A4E761394732B3FF4116580342CB
 
 jobs:
+  prepare:
+    name: version and tag
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.vars.outputs.version }}
+      tag: ${{ steps.vars.outputs.tag }}
+      release: ${{ steps.vars.outputs.release }}
+      prerelease: ${{ steps.vars.outputs.prerelease }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve the version and the tag
+        id: vars
+        run: |
+          version=$(python3 contrib/print_electrum_version.py)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+            if [ "$tag" != "v$version" ]; then
+              echo "::error::tag $tag does not match ELECTRIN_VERSION $version (expected v$version)"
+              exit 1
+            fi
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            # a suffix after a dash (-alpha.N, -beta.N, -rc.N) marks a pre-release
+            if [[ "$version" == *-* ]]; then
+              echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            fi
+            echo "Release build of $tag"
+          else
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "Test build of $version from $GITHUB_REF"
+          fi
+
   build:
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -65,7 +116,8 @@ jobs:
     steps:
       - name: Check whether this target was selected
         id: selected
-        run: echo "run=${{ inputs[matrix.target] }}" >> "$GITHUB_OUTPUT"
+        # a tag build builds every target; a manual run builds the selected ones
+        run: echo "run=${{ github.event_name != 'workflow_dispatch' || inputs[matrix.target] }}" >> "$GITHUB_OUTPUT"
 
       - name: Free disk space
         if: steps.selected.outputs.run == 'true' && matrix.target == 'android'
@@ -92,28 +144,13 @@ jobs:
           path: .buildozer_qml/android/platform/build-arm64-v8a/build/other_builds/hostqt6/install
           key: android-hostqt6-${{ hashFiles('contrib/android/Dockerfile', 'contrib/android/p4a_recipes/qt6/**') }}
 
-      - name: Android release keystore
-        if: steps.selected.outputs.run == 'true' && matrix.target == 'android'
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$HOME/.keystore"
-            echo "Android keystore installed; the APK will be signed."
-          else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; building an unsigned APK."
-          fi
-
       - name: Build
         if: steps.selected.outputs.run == 'true'
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           args=(--release --dist-clean=all ${{ matrix.skip }})
           if [ "${{ matrix.target }}" = android ]; then
-            if [ -f "$HOME/.keystore" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
-              args+=("--android-password=$ANDROID_KEYSTORE_PASSWORD")
-            fi
+            # no keystore here: the APK is built unsigned (release-unsigned) and signed in the
+            # "sign" job.
             # the Android build container runs as uid 1000 (fixed in contrib/android/Dockerfile),
             # the runner as 1001: hand the tree to uid 1000 and drive the build as root
             # directories the container writes to must exist before the root-run build would
@@ -140,18 +177,11 @@ jobs:
           path: .buildozer_qml/android/platform/build-arm64-v8a/build/other_builds/hostqt6/install
           key: ${{ steps.hostqt6.outputs.cache-primary-key }}
 
-      - name: Sizes of the Android build tree (for further caching)
-        if: always() && steps.selected.outputs.run == 'true' && matrix.target == 'android'
-        run: |
-          b=.buildozer_qml/android/platform/build-arm64-v8a
-          sudo du -sh "$b"/* "$b"/build/* "$b"/build/other_builds/* 2>/dev/null | sort -h | tail -25 || true
-          sudo du -sh "$b"/build/other_builds/qt6/*/* "$b"/build/libs_collections/* 2>/dev/null | sort -h | tail -15 || true
-
       - name: Upload
         if: steps.selected.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: electrin-${{ matrix.target }}
+          name: build-${{ matrix.target }}
           path: |
             dist/*.tar.gz
             dist/*.AppImage
@@ -159,13 +189,20 @@ jobs:
             dist/*.apk
           if-no-files-found: error
 
-  checksums:
-    name: checksums, signatures, announcement
-    needs: build
-    if: ${{ !cancelled() }}
+  sign:
+    name: signatures, checksums, release
+    needs: [prepare, build]
+    # a release needs every target; a test build signs whatever was built
+    if: ${{ !cancelled() && (needs.prepare.outputs.release != 'true' || needs.build.result == 'success') }}
     runs-on: ubuntu-24.04
+    # only a release build enters the environment that holds the release keys
+    environment: ${{ needs.prepare.outputs.release == 'true' && 'release' || '' }}
     permissions:
       contents: write
+    env:
+      RELEASE: ${{ needs.prepare.outputs.release }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -173,28 +210,93 @@ jobs:
       - name: Download the built files
         uses: actions/download-artifact@v4
         with:
-          path: artifacts
-          pattern: electrin-*
+          path: release
+          pattern: build-*
           merge-multiple: true
 
-      - name: Checksums
-        id: sums
+      - name: Check the release secrets
+        if: env.RELEASE == 'true'
+        env:
+          HAVE_GPG: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+          HAVE_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
-          mkdir release
-          cp -a artifacts/. release/
+          missing=()
+          [ "$HAVE_GPG" = true ] || missing+=(GPG_PRIVATE_KEY)
+          [ "$HAVE_KEYSTORE" = true ] || missing+=("ANDROID_KEYSTORE_BASE64/ANDROID_KEYSTORE_PASSWORD")
+          [ -n "$CERT_SHA256" ] || missing+=("variable ANDROID_SIGNING_CERT_SHA256")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::a release build needs the release keys of the environment 'release'; missing: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Sign the APK
+        if: hashFiles('release/*.apk') != ''
+        env:
+          # the release keys are only handed over in a release build
+          KEYSTORE_BASE64: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          KS_PASS: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          echo "Android build tools: $bt"
+          ks="$RUNNER_TEMP/release.keystore"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ks"
+          else
+            # test build: a throwaway key, so that the signing path is exercised as well
+            KS_PASS=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore "$ks" -alias electrin -keyalg RSA -keysize 4096 \
+                -validity 1 -dname "CN=Electrin test build, not for distribution" \
+                -storepass "$KS_PASS" -keypass "$KS_PASS" -noprompt
+          fi
+          export KS_PASS
+          for apk in release/*.apk; do
+            unsigned="$RUNNER_TEMP/unsigned.apk"
+            signed="$RUNNER_TEMP/signed.apk"
+            mv "$apk" "$unsigned"
+            # native libraries stay uncompressed in the APK and have to be aligned to 16 KiB
+            # pages; align only if the build did not already
+            if ! "$bt/zipalign" -c -P 16 4 "$unsigned"; then
+              "$bt/zipalign" -f -P 16 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
+              mv "$RUNNER_TEMP/aligned.apk" "$unsigned"
+            fi
+            "$bt/apksigner" sign --ks "$ks" --ks-key-alias electrin \
+                --ks-pass env:KS_PASS --key-pass env:KS_PASS \
+                --alignment-preserved --out "$signed" "$unsigned"
+            "$bt/zipalign" -c -P 16 4 "$signed"
+            "$bt/apksigner" verify --verbose --print-certs "$signed" | tee "$RUNNER_TEMP/apk-certs.txt"
+            got=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-certs.txt" | tr -d ' ')
+            if [ -n "$KEYSTORE_BASE64" ]; then
+              want=$(printf '%s' "$CERT_SHA256" | tr -d ': ' | tr 'A-F' 'a-f')
+              if [ "$got" != "$want" ]; then
+                echo "::error::the APK is signed by certificate $got, expected $want (ANDROID_SIGNING_CERT_SHA256)"
+                exit 1
+              fi
+              mv "$signed" "$apk"
+            else
+              mv "$signed" "${apk%.apk}-TESTKEY.apk"
+              echo "::warning::test build: the APK is signed with a throwaway key"
+            fi
+            rm -f "$unsigned"
+          done
+          shred -u "$ks"
+
+      - name: Checksums
+        run: |
           cd release
           [ -n "$(ls)" ] || { echo "::error::no built files"; exit 1; }
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          echo "version=$(python3 ../contrib/print_electrum_version.py)" >> "$GITHUB_OUTPUT"
 
       - name: Import the release signing key
         id: gpg
         env:
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PRIVATE_KEY: ${{ env.RELEASE == 'true' && secrets.GPG_PRIVATE_KEY || '' }}
         run: |
           if [ -z "$GPG_PRIVATE_KEY" ]; then
-            echo "::warning::GPG_PRIVATE_KEY is not set; SHA256SUMS.txt and version.json are not signed."
+            echo "::warning::test build: SHA256SUMS.txt and version.json are not signed."
             echo "available=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -225,25 +327,34 @@ jobs:
           fi
           gpg --batch --verify SHA256SUMS.txt.asc SHA256SUMS.txt
           ELECTRIN_RELEASE_KEY="$RELEASE_SIGNING_KEY" \
-              ../contrib/sign_version_announcement.sh "${{ steps.sums.outputs.version }}" > ../version.json
+              ../contrib/sign_version_announcement.sh "$VERSION" > ../version.json
           cat ../version.json
 
       - name: Upload the release files
         uses: actions/upload-artifact@v4
         with:
-          name: electrin-${{ steps.sums.outputs.version }}-release
+          name: electrin-${{ env.VERSION }}-release
           path: |
             release/
             version.json
           if-no-files-found: error
 
       - name: Draft release
-        if: inputs.release_tag != ''
+        if: env.RELEASE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.release_tag }}
-          VERSION: ${{ steps.sums.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
-          gh release create "$TAG" release/* --draft --prerelease \
-              --target "$GITHUB_SHA" --title "Electrin $VERSION" \
-              --notes "Electrin $VERSION. Verify downloads with SHA256SUMS.txt and SHA256SUMS.txt.asc (release key in SECURITY.md)."
+          # release notes: the first section of RELEASE-NOTES
+          awk 'NR > 1 && /^# /{exit} {print}' RELEASE-NOTES > "$RUNNER_TEMP/notes.md"
+          printf '\nVerify downloads with SHA256SUMS.txt and SHA256SUMS.txt.asc (release key in SECURITY.md).\n' \
+              >> "$RUNNER_TEMP/notes.md"
+          flags=(--draft)
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # a rebuild of a tag whose release already exists: replace its files
+            gh release upload "$TAG" release/* --clobber
+          else
+            gh release create "$TAG" release/* "${flags[@]}" --verify-tag \
+                --title "Electrin $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
