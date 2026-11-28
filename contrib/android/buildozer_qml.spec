@@ -7,7 +7,10 @@ title = Electrin
 package.name = electrin
 
 # (str) Package domain (needed for android/ios packaging)
-package.domain = org.electrin
+# The application id is net.electrin.electrin. Electrin 4.7.1rc1 was org.electrin.electrin,
+# signed with a key that is no longer available; the new id lets both apps be installed side
+# by side, so a wallet can be restored in the new app before the old one is removed.
+package.domain = net.electrin
 
 # (str) Source code where the main.py live
 source.dir = .

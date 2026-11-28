@@ -43,14 +43,15 @@ fi
 # e.g. to allow simultaneous mainnet and testnet installs of the apk.
 # defaults:
 #   export APP_PACKAGE_NAME=Electrin
-#   export APP_PACKAGE_DOMAIN=org.electrin
+#   export APP_PACKAGE_DOMAIN=net.electrin
 #
 # FIXME: changing "APP_PACKAGE_NAME" seems to require a clean rebuild of ".buildozer/".
 #        However, even with a clean build, the build appears to break in the final stages (~4.7.0).
 #        To avoid these issues; only change "APP_PACKAGE_DOMAIN" instead.
 #
 # So, in particular, to build a testnet APK, simply uncomment:
-#export APP_PACKAGE_DOMAIN=org.electrin.testnet
+# (the network name with "_" for "-": an Android package id cannot contain "-")
+#export APP_PACKAGE_DOMAIN=net.electrin.rincoin_testnet
 
 if [ $CI ]; then
     # override log level specified in buildozer.spec to "debug":

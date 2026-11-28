@@ -243,7 +243,8 @@ class SimpleConfig(Logger):
         # ~hack for easier testnet builds. pkgname subject to change.
         android_pkg_name = util.get_android_package_name()
         for chain in constants.NETS_LIST:
-            if android_pkg_name == f"org.electrin.{chain.cli_flag()}.electrin":
+            # an Android package id cannot contain "-": rincoin-testnet -> net.electrin.rincoin_testnet.electrin
+            if android_pkg_name == f"net.electrin.{chain.cli_flag().replace('-', '_')}.electrin":
                 config_options[chain.cli_flag()] = True
 
     def get_selected_chain(self) -> Type[constants.AbstractNet]:
