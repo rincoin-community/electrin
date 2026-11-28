@@ -248,7 +248,7 @@ jobs:
             # test build: a throwaway key, so that the signing path is exercised as well
             KS_PASS=$(openssl rand -hex 16)
             keytool -genkeypair -keystore "$ks" -alias electrin -keyalg RSA -keysize 4096 \
-                -validity 1 -dname "CN=Electrin test build, not for distribution" \
+                -validity 1 -dname "CN=Electrin test build - not for distribution" \
                 -storepass "$KS_PASS" -keypass "$KS_PASS" -noprompt
           fi
           export KS_PASS
