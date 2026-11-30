@@ -1,4 +1,4 @@
-# Electrin 1.0.0-beta.1 (unreleased)
+# Electrin 1.0.0-beta.1 (Nov 30, 2026)
  * Required upgrade for the height-840,000 transition of Rincoin Community Core 1.2.0:
    - From block 840,000 every signature is replay-protected (SIGHASH_FORKID with fork ID 840,
      BIP143 signature hash for every input). Electrin signs under the rules of the next block.
@@ -24,6 +24,13 @@
    replace Electrin 4.7.1rc1 (org.electrin.electrin) but installs next to it. Write down the
    seed of each wallet in 4.7.1rc1 (or export a backup), restore it in the new app, check the
    balance, and only then uninstall 4.7.1rc1: uninstalling deletes its wallet files.
+ * Releases are built on GitHub from the release tag. SHA256SUMS.txt is signed with the Rincoin
+   Community release key FEE1 ACA5 2C65 FF3E BF31 818C B559 5E17 52BC 2A82, by its subkey
+   694E D938 EA39 626E F71D 784C 0679 FB76 F927 438E, which only the release workflow uses
+   (refresh an older copy of the key); release tags are signed by its subkey ABB2 DF8B 79E8 A4E7
+   6139 4732 B3FF 4116 5803 42CB. The APK certificate digest and how to verify a download are in
+   SECURITY.md. Windows binaries are not Authenticode-signed.
+ * Security reports go to security@rincoin.tech, encrypted to the same key if needed.
  * Network parameters: preview network added; testnet and regtest private-key (WIF) prefixes
    aligned with Rincoin Community Core (193 and 239); maximum supply 168,000,000 RIN.
 

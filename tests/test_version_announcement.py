@@ -1,8 +1,9 @@
 # Release announcements: the minimal OpenPGP verifier (electrum/openpgp.py) and the
 # announcement format (electrum/version_announcement.py).
 #
-# The fixtures are real detached signatures by the release signing subkey over version
-# strings that are never newer than any release ('0.0.0-alpha.1', '0.0.0-alpha.2'), made with
+# The fixtures are real detached signatures by the release signing subkeys over version
+# strings that are never newer than any release ('0.0.0-alpha.1', '0.0.0-alpha.2' by the
+# maintainer's subkey ABB2..., '0.0.0-alpha.3' by the release workflow's subkey 694E...), made with
 #   printf '%s' 0.0.0-alpha.1 | gpg --local-user 'B3FF4116580342CB!' --digest-algo SHA256 --detach-sign --armor
 import base64
 
@@ -29,7 +30,20 @@ aK/+a4lU3ScXaiZCsUyrA/BMb5mgkAc=
 =EhK7
 -----END PGP SIGNATURE-----"""  # over b"0.0.0-alpha.2"
 
+SIG_CI = """-----BEGIN PGP SIGNATURE-----
+
+iHUEABYIAB0WIQRpTtk46jlibvcdeEwGeft2+SdDjgUCawzGmAAKCRAGeft2+SdD
+jt5YAP94NktcUanx9oNb8P4D+g0LdTrFei9xDPrYafiOVO98RwD/R9fMxN7q3lzt
+bodbYVmZA98HIpIGCEuuVJIj771rCwA=
+=sQHp
+-----END PGP SIGNATURE-----"""  # over b"0.0.0-alpha.3", by the release workflow's subkey
+
 FINGERPRINT = "ABB2DF8B79E8A4E761394732B3FF4116580342CB"
+CI_FINGERPRINT = "694ED938EA39626EF71D784C0679FB76F927438E"
+
+
+def _pinned(fingerprint: str) -> PinnedKey:
+    return next(k for k in RELEASE_KEYS if k.fingerprint == fingerprint)
 
 
 def _rearmor(data: bytes) -> str:
@@ -42,10 +56,11 @@ def _rearmor(data: bytes) -> str:
 class TestOpenPGP(ElectrumTestCase):
 
     def test_pinned_key(self):
-        self.assertEqual(1, len(RELEASE_KEYS))
-        self.assertEqual(FINGERPRINT, RELEASE_KEYS[0].fingerprint)
-        self.assertEqual(FINGERPRINT, openpgp.key_fingerprint(bytes.fromhex(RELEASE_KEYS[0].packet_body_hex)))
-        self.assertEqual(32, len(openpgp.ed25519_public_key(RELEASE_KEYS[0])))
+        self.assertEqual({CI_FINGERPRINT, FINGERPRINT}, {k.fingerprint for k in RELEASE_KEYS})
+        self.assertEqual(len(RELEASE_KEYS), 2)
+        for key in RELEASE_KEYS:
+            self.assertEqual(key.fingerprint, openpgp.key_fingerprint(bytes.fromhex(key.packet_body_hex)))
+            self.assertEqual(32, len(openpgp.ed25519_public_key(key)))
         bad = PinnedKey(fingerprint="00" * 20, packet_body_hex=RELEASE_KEYS[0].packet_body_hex)
         with self.assertRaises(OpenPGPError):
             openpgp.ed25519_public_key(bad)
@@ -53,6 +68,12 @@ class TestOpenPGP(ElectrumTestCase):
     def test_valid_signatures(self):
         self.assertEqual(FINGERPRINT, verify_detached_signature(b"0.0.0-alpha.1", SIG_SHA256, RELEASE_KEYS))
         self.assertEqual(FINGERPRINT, verify_detached_signature(b"0.0.0-alpha.2", SIG_SHA512, RELEASE_KEYS))
+        self.assertEqual(CI_FINGERPRINT, verify_detached_signature(b"0.0.0-alpha.3", SIG_CI, RELEASE_KEYS))
+        # each signature verifies only against its own subkey
+        with self.assertRaises(OpenPGPError):
+            verify_detached_signature(b"0.0.0-alpha.3", SIG_CI, (_pinned(FINGERPRINT),))
+        with self.assertRaises(OpenPGPError):
+            verify_detached_signature(b"0.0.0-alpha.1", SIG_SHA256, (_pinned(CI_FINGERPRINT),))
 
     def test_wrong_data(self):
         for data in (b"0.0.0-alpha.2", b"0.0.0-alpha.1\n", b"", b"1.0.0"):

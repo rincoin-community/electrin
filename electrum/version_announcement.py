@@ -19,8 +19,14 @@ ANNOUNCEMENT_URL = "https://electrin.net/version"
 DOWNLOAD_URL = "https://github.com/rincoin-community/electrin/releases"
 
 # Rincoin Community Security <security@rincoin.tech>, primary key
-# FEE1 ACA5 2C65 FF3E BF31  818C B559 5E17 52BC 2A82; its signing subkey (ed25519, 2026-07-25):
+# FEE1 ACA5 2C65 FF3E BF31  818C B559 5E17 52BC 2A82; its signing subkeys (both ed25519):
 RELEASE_KEYS = (
+    # the release workflow's subkey (2026-11-30, expires 2028-11-29)
+    PinnedKey(
+        fingerprint="694ED938EA39626EF71D784C0679FB76F927438E",
+        packet_body_hex="046b0cc65616092b06010401da470f01010740aa87439017634e77677586c5e2f58e1ebb1cd1896606bdcbcdcfae7680b8f29e",
+    ),
+    # the maintainer's subkey (2026-07-25), for announcements signed by hand
     PinnedKey(
         fingerprint="ABB2DF8B79E8A4E761394732B3FF4116580342CB",
         packet_body_hex="046a641b2b16092b06010401da470f010107407e97df6f0831f72fc41d24f131250c991cf912116a31bfa26a48e734a636b79f",

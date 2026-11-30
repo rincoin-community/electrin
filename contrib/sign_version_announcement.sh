@@ -9,7 +9,8 @@
 #
 # usage: contrib/sign_version_announcement.sh [VERSION] > version.json
 #   VERSION defaults to ELECTRIN_VERSION of this tree.
-#   ELECTRIN_RELEASE_KEY selects the signing key (default: the pinned release signing subkey).
+#   ELECTRIN_RELEASE_KEY selects the signing subkey, one of those pinned there (default: the
+#   maintainer's subkey ABB2...; the release workflow passes its own subkey).
 #   GPG_PASSPHRASE, if set, is passed to gpg for non-interactive signing (CI).
 set -euo pipefail
 

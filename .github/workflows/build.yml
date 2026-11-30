@@ -13,9 +13,11 @@
 #
 # The release keys live as secrets of the GitHub environment "release" (Settings >
 # Environments), which should allow only tags matching v* and may require an approval:
-#   GPG_PRIVATE_KEY           secret key that holds the release signing subkey, armored or base64
-#                             (the same secret as in the KDF Reloaded release workflow), e.g.
-#                             gpg --armor --export-secret-subkeys 'ABB2DF8B79E8A4E761394732B3FF4116580342CB!'
+#   GPG_PRIVATE_KEY           the secret part of the workflow's signing subkey only (below,
+#                             RELEASE_SIGNING_KEY; it signs nothing else), armored or base64;
+#                             the job refuses a secret that also holds the primary key or
+#                             another subkey:
+#                             gpg --armor --export-secret-subkeys '694ED938EA39626EF71D784C0679FB76F927438E!'
 #   GPG_PASSPHRASE            its passphrase, only if the exported subkey has one
 #   ANDROID_KEYSTORE_BASE64   base64 of the Android release keystore (key alias "electrin")
 #   ANDROID_KEYSTORE_PASSWORD password of the keystore and of the key
@@ -54,7 +56,9 @@ permissions:
   contents: read
 
 env:
-  RELEASE_SIGNING_KEY: ABB2DF8B79E8A4E761394732B3FF4116580342CB
+  # signing subkey of FEE1ACA52C65FF3EBF31818CB5595E1752BC2A82 used only by this workflow
+  # (expires 2028-11-29); pinned in electrum/version_announcement.py and listed in SECURITY.md
+  RELEASE_SIGNING_KEY: 694ED938EA39626EF71D784C0679FB76F927438E
 
 jobs:
   prepare:
@@ -309,6 +313,19 @@ jobs:
           fi
           shred -u "$RUNNER_TEMP/gpgkey.in"
           gpg --batch --list-secret-keys --keyid-format long
+          # the secret must hold only the signing subkey: the primary key (which certifies new
+          # subkeys) and the encryption subkey (which decrypts security reports) stay offline
+          gpg --batch --with-colons --list-secret-keys | awk -F: -v want="$RELEASE_SIGNING_KEY" '
+            $1 == "sec" || $1 == "ssb" { stub = ($15 == "#"); pending = 1; next }
+            $1 == "fpr" && pending {
+              pending = 0
+              if ($10 == want) { found = !stub }
+              else if (!stub) { extra = extra " " $10 }
+            }
+            END {
+              if (!found) { print "::error::GPG_PRIVATE_KEY has no secret part of the signing subkey " want; exit 1 }
+              if (extra != "") { print "::error::GPG_PRIVATE_KEY holds more than the signing subkey:" extra; exit 1 }
+            }'
           echo "available=true" >> "$GITHUB_OUTPUT"
 
       - name: Sign
