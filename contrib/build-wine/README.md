@@ -34,6 +34,10 @@ similar system.
 
 ## Code Signing
 
+Electrin Windows builds are currently not Authenticode-signed; they are verified only through
+the OpenPGP-signed `SHA256SUMS.txt` of the release (see `SECURITY.md`). The rest of this section
+describes the upstream Electrum procedure.
+
 Electrum Windows builds are signed with a Microsoft Authenticode™ code signing
 certificate in addition to the GPG-based signatures.
 

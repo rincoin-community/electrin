@@ -54,7 +54,7 @@ Rincoin adaptation details:
 ## Getting started
 
 _(If you just want to run Electrin,
-[download the latest release](https://github.com/takologi/electrin/releases).)_
+[download the latest release](https://github.com/rincoin-community/electrin/releases).)_
 
 Electrin itself is pure Python, and so are most of the required dependencies,
 but not everything. The following sections describe how to run from source, but here
@@ -152,7 +152,7 @@ and [for macOS](contrib/osx/README_macos.md))_
 
 Check out the code from GitHub:
 ```
-$ git clone https://github.com/takologi/electrin.git
+$ git clone https://github.com/rincoin-community/electrin.git
 $ cd electrin
 $ git submodule update --init
 ```
@@ -195,9 +195,11 @@ $ pytest tests/test_bitcoin.py -v
 - [Android](contrib/android/Readme.md)
 
 All release targets except macOS are built locally with `contrib/release_build.sh`, or on GitHub
-with the manually started workflow **Build** (`.github/workflows/build.yml`), which also writes
-`SHA256SUMS.txt`, signs it and the update announcement when the signing secrets are set (see the
-header of the workflow), and can create a draft release.
+with the workflow **Build** (`.github/workflows/build.yml`). A pushed tag `v<version>` builds every
+target, signs the APK with the Android release key, writes `SHA256SUMS.txt` and signs it and the
+update announcement with the release key, and ends with a draft GitHub release; publishing it is a
+manual step. Started by hand on a branch, the workflow is a test build that never uses the release
+keys. The keys and how to verify a download are described in [SECURITY.md](SECURITY.md).
 
 
 ## Upstream Credit
@@ -220,7 +222,7 @@ Implementing new features, or improving/refactoring the codebase, is of course
 also welcome, but to avoid wasted effort, especially for larger changes,
 we encourage discussing these on the issue tracker first.
 
-Development discussion: [GitHub Issues](https://github.com/takologi/electrin/issues)
+Development discussion: [GitHub Issues](https://github.com/rincoin-community/electrin/issues)
 
 
 ---
@@ -235,7 +237,7 @@ Each item references the source file(s) where the matching code comment lives.
 | Tag | Summary | Files |
 |-----|---------|-------|
 | `UPDATE-CHECK` | The checker queries `https://electrin.net/version` and verifies the OpenPGP signature of the announcement against the pinned release key (`electrum/version_announcement.py`); it stays disabled until electrin.net serves an announcement signed with `contrib/sign_version_announcement.sh`. | `electrum/gui/qt/update_checker.py`, `electrum/gui/qt/main_window.py` |
-| `SECURITY` | The contact key listed in SECURITY.md (`pubkeys/takologi.asc`) differs from the release signing key (`pubkeys/rincoin-community-security.asc`); decide which one is the contact key. | `SECURITY.md` |
+| `SIGNING` | Windows binaries are not Authenticode-signed (Windows SmartScreen warns on first start); consider a free code-signing service for open-source projects. Until then they are verified through the signed `SHA256SUMS.txt`. | `.github/workflows/build.yml`, `contrib/build-wine/` |
 | `CRASH-REPORTER` | Deploy crash-report endpoint on electrin.net, set `report_server`, test end-to-end. | `electrum/base_crash_reporter.py` |
 | `LABELS-SYNC` | Deploy an Electrin-owned labels-sync server, update `target_host`, remove disable guard. | `electrum/plugins/labels/labels.py` |
 

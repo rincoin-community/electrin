@@ -77,7 +77,7 @@ setup(
     author="Takologi",
     author_email="takologi@proton.me",
     license="MIT Licence",
-    url="https://github.com/takologi/electrin",
+    url="https://github.com/rincoin-community/electrin",
     long_description=(
         "Lightweight Rincoin Wallet.\n\n"
         "Electrin is based on Electrum (https://electrum.org) by Thomas Voegtlin "
