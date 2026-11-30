@@ -307,7 +307,8 @@ class ElectrumWindow(QMainWindow, MessageBoxMixin, Logger, QtEventListener):
             "other than testing with <b>small amounts</b> of Rincoin.</p>"
             "<p>There may be undiscovered bugs that could lead to loss of funds. "
             "Use at your own risk.</p>",
-            title="Electrin — Testing Phase Warning"
+            title="Electrin — Testing Phase Warning",
+            rich_text=True,
         )
         # ──────────────────────────────────────────────────────────────
 

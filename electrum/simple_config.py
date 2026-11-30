@@ -826,8 +826,10 @@ Warning: setting this to too low will result in lots of payment failures."""),
     GUI_QT_HIDE_ON_STARTUP = ConfigVar('hide_gui', default=False, type_=bool)
     GUI_QT_HISTORY_TAB_SHOW_TOOLBAR = ConfigVar('show_toolbar_history', default=False, type_=bool)
     GUI_QT_ADDRESSES_TAB_SHOW_TOOLBAR = ConfigVar('show_toolbar_addresses', default=False, type_=bool)
+    # Electrin: on by default, so that the inputs of a received transaction show their address and
+    # amount (Electrum leaves it off; the parent transactions come from the wallet's own server)
     GUI_QT_TX_DIALOG_FETCH_TXIN_DATA = ConfigVar(
-        'tx_dialog_fetch_txin_data', default=False, type_=bool,
+        'tx_dialog_fetch_txin_data', default=True, type_=bool,
         short_desc=lambda: _('Download missing data'),
         long_desc=lambda: _(
             'Download parent transactions from the network.\n'
