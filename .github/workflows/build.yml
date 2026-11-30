@@ -271,7 +271,12 @@ jobs:
                 --alignment-preserved --out "$signed" "$unsigned"
             "$bt/zipalign" -c -P 16 4 "$signed"
             "$bt/apksigner" verify --verbose --print-certs "$signed" | tee "$RUNNER_TEMP/apk-certs.txt"
-            got=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-certs.txt" | tr -d ' ')
+            # "Signer #1 certificate SHA-256 digest: <hex>" (older build tools) or
+            # "V3.0 Signer: certificate SHA-256 digest: <hex>" (build tools 37); every signer line
+            # must name the same certificate
+            got=$(sed -nE 's/^(Signer #[0-9]+|V[0-9.]+ Signer:) certificate SHA-256 digest: *//p' \
+                "$RUNNER_TEMP/apk-certs.txt" | tr -d ' ' | sort -u)
+            [ "$(printf '%s\n' "$got" | grep -c .)" = 1 ] || got="(${got//$'\n'/ })"
             if [ -n "$KEYSTORE_BASE64" ]; then
               want=$(printf '%s' "$CERT_SHA256" | tr -d ': ' | tr 'A-F' 'a-f')
               if [ "$got" != "$want" ]; then
