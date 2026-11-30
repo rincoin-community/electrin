@@ -1,4 +1,13 @@
-# Electrin 1.0.0-beta.1 (Nov 30, 2026)
+# Electrin 1.0.0-beta.2 (Nov 30, 2026)
+ (1.0.0-beta.1 was tagged but not released; its changes are listed here.)
+ * The testing-phase warning shown at start is rendered as formatted text (it showed its HTML
+   markup).
+ * Transaction details: the inputs of a received transaction show their address and amount.
+   Electrin now downloads the parent transactions from the server by default (menu of the
+   transaction dialog: "Download missing data").
+ * Windows: a screenshot or screen recording shows the Electrin window as a black area. This is
+   the screenshot protection inherited from Electrum, on by default; to take screenshots, turn off
+   "Prevent screenshots" (Preferences, tab Misc) and restart Electrin.
  * Required upgrade for the height-840,000 transition of Rincoin Community Core 1.2.0:
    - From block 840,000 every signature is replay-protected (SIGHASH_FORKID with fork ID 840,
      BIP143 signature hash for every input). Electrin signs under the rules of the next block.

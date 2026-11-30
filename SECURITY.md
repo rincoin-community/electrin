@@ -71,13 +71,13 @@ sha256sum --check --ignore-missing SHA256SUMS.txt
 
 `gpg --verify` must report a good signature by the workflow's subkey `694E…438E`, with primary
 key fingerprint `FEE1 ACA5 2C65 FF3E BF31 818C B559 5E17 52BC 2A82`. Release tags are signed by
-the maintainer's subkey `ABB2…42CB` of the same key, so `git verify-tag v1.0.0-beta.1` checks
+the maintainer's subkey `ABB2…42CB` of the same key, so `git verify-tag v1.0.0-beta.2` checks
 the source independently of the published binaries. If a signature does not verify, do not run the file, and please report it
 to the address above.
 
 ### Android signing certificate
 
-The Android app (application id `net.electrin.electrin`, from Electrin 1.0.0-beta.1 on) is
+The Android app (application id `net.electrin.electrin`, from Electrin 1.0.0-beta.2 on) is
 signed with this certificate:
 
 | Certificate | SHA-256 digest |

@@ -20,7 +20,7 @@
 # machinery should keep reading ELECTRUM_VERSION.
 # ─────────────────────────────────────────────────────────────────────────
 
-ELECTRIN_VERSION = '1.0.0-beta.1'   # Electrin's own release identity
+ELECTRIN_VERSION = '1.0.0-beta.2'   # Electrin's own release identity
 ELECTRUM_VERSION = '4.8.1'          # nearest upstream Electrum release merged (internal/protocol use only)
 
 PROTOCOL_VERSION_MIN = '1.4'     # electrum protocol
